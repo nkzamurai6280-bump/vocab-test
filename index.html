@@ -261,6 +261,18 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
 .tabs button { padding: 10px 4px; font-size: 0.9rem; }
 .tabs { flex-wrap: wrap; }
 #prev-note { background: var(--ng-bg); color: var(--ng); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font-size: 0.95rem; }
+.card-word.org { font-family: inherit; font-size: 1rem; margin-bottom: 20px; }
+.rxn { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.cmpd { text-align: center; }
+.cmpd .fm { display: block; font-family: Georgia, serif; font-size: 1.5rem; padding: 8px 0; word-break: break-all; }
+.cmpd .cn { font-size: 0.8rem; color: var(--muted); }
+.ring { width: 150px; height: 84px; display: block; margin: 0 auto; color: var(--ink); }
+.ring text { font-size: 13px; fill: currentColor; font-family: Georgia, serif; }
+.arr { text-align: center; font-size: 0.85rem; color: var(--accent); max-width: 150px; }
+.arr .ln { display: block; font-size: 1.6rem; line-height: 1; color: var(--ink); }
+.blank { width: 96px; height: 64px; border: 2px dashed var(--line); border-radius: 8px; }
+.plus { font-size: 1.3rem; }
+.ask { color: var(--muted); margin: 12px 0 0; }
 </style>
 </head>
 <body>
@@ -268,13 +280,14 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
 
   <!-- 設定画面 -->
   <section id="screen-setup" class="screen">
-    <h1>単語・熟語・古文・漢文<span>書き込みテスト</span></h1>
+    <h1>単語・熟語・古文・漢文・有機<span>書き込みテスト</span></h1>
 
     <div class="tabs" id="mode-tabs" role="tablist">
       <button type="button" role="tab" data-mode="word">単語 1900</button>
       <button type="button" role="tab" data-mode="idiom">熟語 1000</button>
       <button type="button" role="tab" data-mode="kobun">古文 400</button>
       <button type="button" role="tab" data-mode="kanbun">漢文 100</button>
+      <button type="button" role="tab" data-mode="organic">有機反応</button>
     </div>
 
     <details class="panel" id="idiom-import" hidden>
@@ -386,7 +399,7 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
         <div class="verdict" id="verdict"></div>
         <dl>
           <dt>あなたの答え</dt><dd id="fb-user"></dd>
-          <dt>正しい意味</dt><dd id="fb-correct"></dd>
+          <dt>正解</dt><dd id="fb-correct"></dd>
         </dl>
         <div class="btn-row">
           <button type="button" class="primary" id="btn-next">次へ（Enter）</button>
@@ -556,6 +569,291 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     kobun: [[1, 100], [101, 200], [201, 300], [301, 400], [1, 400]],
     kanbun: [[1, 30], [31, 70], [71, 100], [1, 100]],
   };
+  /* ---------- 有機化学 ---------- */
+  const SUBN = '₀₁₂₃₄₅₆₇₈₉';
+  const sub = (s) => s.replace(/([A-Za-z)])(\d+)/g, (m, a, b) => a + [...b].map((d) => SUBN[d]).join(''));
+  const nameNorm = (s) => s.replace(/[\s　・]/g, '').replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 65248))
+    .replace(/[‐−–—－]/g, '-').replace(/，/g, ',').toLowerCase();
+
+  // 化合物: id|名称（；で別名）|式（@で始まるものはベンゼン環: 位置:置換基,…）
+  const COMP = {};
+  `ch4|メタン|CH4
+ch3cl|クロロメタン|CH3Cl
+ch2cl2|ジクロロメタン|CH2Cl2
+chcl3|トリクロロメタン；クロロホルム|CHCl3
+ccl4|テトラクロロメタン；四塩化炭素|CCl4
+h2|水素|H2
+meoh|メタノール|CH3OH
+meona|ナトリウムメトキシド|CH3ONa
+dme|ジメチルエーテル|CH3OCH3
+hcho|ホルムアルデヒド；メタナール|HCHO
+hcooh|ギ酸；メタン酸|HCOOH
+hcoona|ギ酸ナトリウム|HCOONa
+hcooch3|ギ酸メチル|HCOOCH3
+acona|酢酸ナトリウム|CH3COONa
+etoh|エタノール|C2H5OH
+etona|ナトリウムエトキシド|C2H5ONa
+chi3|ヨードホルム|CHI3
+acho|アセトアルデヒド；エタナール|CH3CHO
+acoh|酢酸；エタン酸|CH3COOH
+acoet|酢酸エチル|CH3COOC2H5
+et2o|ジエチルエーテル|C2H5OC2H5
+c2h4|エチレン；エテン|CH2=CH2
+c2h2|アセチレン；エチン|CH≡CH
+ac2o|無水酢酸|(CH3CO)2O
+caac|酢酸カルシウム|(CH3COO)2Ca
+acetone|アセトン；ジメチルケトン|CH3COCH3
+ipoh|2-プロパノール；イソプロピルアルコール|CH3CH(OH)CH3
+propene|プロペン；プロピレン|CH2=CHCH3
+pp|ポリプロピレン|[CH2-CH(CH3)]n
+pe|ポリエチレン|[CH2-CH2]n
+eo|エチレンオキシド|(CH2)2O（環状）
+eg|エチレングリコール；1,2-エタンジオール|CH2(OH)CH2(OH)
+dce|1,2-ジクロロエタン|CH2ClCH2Cl
+vc|塩化ビニル；クロロエチレン|CH2=CHCl
+pvc|ポリ塩化ビニル|[CH2-CHCl]n
+an|アクリロニトリル|CH2=CHCN
+pan|ポリアクリロニトリル|[CH2-CH(CN)]n
+vac|酢酸ビニル|CH2=CHOCOCH3
+pvac|ポリ酢酸ビニル|[CH2-CH(OCOCH3)]n
+vaoh|ビニルアルコール|CH2=CHOH
+benz|ベンゼン|@
+tol|トルエン|@0:CH3
+oxyl|o-キシレン|@0:CH3,1:CH3
+phta|フタル酸|@0:COOH,1:COOH
+phtan|無水フタル酸|C6H4(CO)2O
+naph|ナフタレン|C10H8
+styr|スチレン|@0:CH=CH2
+ps|ポリスチレン|[CH(C6H5)-CH2]n
+etbz|エチルベンゼン|@0:C2H5
+bza|安息香酸|@0:COOH
+bzal|ベンズアルデヒド|@0:CHO
+bzet|安息香酸エチル|@0:COOC2H5
+onit|o-ニトロトルエン|@0:CH3,1:NO2
+dnt24|2,4-ジニトロトルエン|@0:CH3,1:NO2,3:NO2
+dnt26|2,6-ジニトロトルエン|@0:CH3,1:NO2,5:NO2
+tnt|2,4,6-トリニトロトルエン；TNT|@0:CH3,1:NO2,3:NO2,5:NO2
+chex|シクロヘキサン|C6H12
+clbz|クロロベンゼン|@0:Cl
+sba|ベンゼンスルホン酸|@0:SO3H
+cumene|クメン；イソプロピルベンゼン|@0:CH(CH3)2
+chp|クメンヒドロペルオキシド|@0:C(CH3)2OOH
+nbz|ニトロベンゼン|@0:NO2
+mdnb|m-ジニトロベンゼン|@0:NO2,2:NO2
+phona|ナトリウムフェノキシド|@0:ONa
+phen|フェノール|@0:OH
+pic|ピクリン酸；2,4,6-トリニトロフェノール|@0:OH,1:NO2,3:NO2,5:NO2
+tbp|2,4,6-トリブロモフェノール|@0:OH,1:Br,3:Br,5:Br
+sal|サリチル酸|@0:OH,1:COOH
+msal|サリチル酸メチル|@0:OH,1:COOCH3
+asa|アセチルサリチル酸|@0:OCOCH3,1:COOH
+ani|アニリン|@0:NH2
+anihcl|アニリン塩酸塩|@0:NH3Cl
+acan|アセトアニリド|@0:NHCOCH3
+diaz|塩化ベンゼンジアゾニウム|@0:N2Cl
+azo|p-ヒドロキシアゾベンゼン；p-フェニルアゾフェノール|C6H5-N=N-C6H4-OH`
+    .split('\n').forEach((l) => {
+      const [id, name, f] = l.split('|');
+      COMP[id] = { names: name.split('；'), f };
+    });
+
+  function ring(spec) {
+    const subs = {};
+    spec.split(',').filter(Boolean).forEach((s) => { const [i, l] = s.split(':'); subs[i] = l; });
+    const P = (k, r) => {
+      const a = ((-90 + 60 * k) * Math.PI) / 180;
+      return [50 + r * Math.cos(a), 50 + r * Math.sin(a), Math.cos(a), Math.sin(a)];
+    };
+    const pts = [0, 1, 2, 3, 4, 5].map((k) => P(k, 20).slice(0, 2).map((v) => v.toFixed(1)).join(',')).join(' ');
+    let g = `<polygon points="${pts}" fill="none" stroke="currentColor" stroke-width="2"/>` +
+      '<circle cx="50" cy="50" r="12" fill="none" stroke="currentColor" stroke-width="1.5"/>';
+    Object.keys(subs).forEach((k) => {
+      const [x1, y1] = P(k, 20);
+      const [x2, y2, c, s] = P(k, 30);
+      const anchor = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle';
+      const ty = s < -0.9 ? y2 - 3 : s > 0.9 ? y2 + 12 : y2 + 4;
+      const tx = x2 + (c > 0.3 ? 2 : c < -0.3 ? -2 : 0);
+      g += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="currentColor" stroke-width="2"/>` +
+        `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${anchor}">${esc(sub(subs[k]))}</text>`;
+    });
+    return `<svg class="ring" viewBox="-40 0 180 100" aria-hidden="true">${g}</svg>`;
+  }
+
+  function struct(id) {
+    const c = COMP[id];
+    const body = c.f[0] === '@' ? ring(c.f.slice(1)) : `<span class="fm">${esc(sub(c.f))}</span>`;
+    return `<div class="cmpd">${body}<div class="cn">${esc(c.names[0])}</div></div>`;
+  }
+  const arrow = (lab) => `<div class="arr">${esc(sub(lab))}<span class="ln">→</span></div>`;
+
+  const ORG = [];
+  const first = (id) => COMP[id].names[0];
+  // 反応: 反応前|試薬・反応名|生成物（2つならA+B）
+  `ch4|Cl2 置換|ch3cl
+ch3cl|Cl2 置換|ch2cl2
+ch2cl2|Cl2 置換|chcl3
+chcl3|Cl2 置換|ccl4
+ch4|H2O 水蒸気改質|h2
+meoh|H2O 水蒸気改質|h2
+meoh|Na 置換|meona
+meona|CH3I|dme
+meoh|H2SO4 縮合|dme
+meoh|酸化|hcho
+hcho|還元|meoh
+hcho|酸化|hcooh
+hcooh|還元|hcho
+hcooh|NaOH 中和|hcoona
+hcooh|CH3OH エステル化|hcooch3
+hcooch3|加水分解|hcooh+meoh
+acona|NaOH 乾留|ch4
+etoh|Na 置換|etona
+etoh|I2, NaOH ヨードホルム反応|chi3
+etoh|酸化|acho
+acho|還元|etoh
+acho|酸化|acoh
+acoh|還元|acho
+etoh|H2SO4 (140℃) 縮合(分子間脱水)|et2o
+etoh|H2SO4 (170℃) 脱離(分子内脱水)|c2h4
+acoh|C2H5OH エステル化|acoet
+acoet|加水分解|acoh+etoh
+acoh|NaOH 中和|acona
+acoh|−H2O 縮合|ac2o
+ac2o|H2O|acoh
+acoh|Ca(OH)2 中和|caac
+caac|乾留|acetone
+ipoh|酸化|acetone
+acetone|還元|ipoh
+c2h4|H2O 付加|etoh
+c2h4|酸化|eo
+eo|加水分解|eg
+c2h4|Cl2 付加|dce
+dce|−HCl 脱離|vc
+vc|付加重合|pvc
+c2h4|付加重合|pe
+c2h4|−H2|c2h2
+c2h2|H2 付加|c2h4
+c2h2|HCl 付加|vc
+c2h2|HCN 付加|an
+an|付加重合|pan
+c2h2|CH3COOH 付加|vac
+vac|付加重合|pvac
+c2h2|H2O 付加|vaoh
+vaoh|異性化|acho
+propene|付加重合|pp
+propene|H2O 付加|ipoh
+styr|付加重合|ps
+oxyl|酸化|phta
+phta|脱水|phtan
+naph|(V2O5) 酸化|phtan
+etbz|−H2|styr
+etbz|酸化|bza
+tol|O2 酸化|bzal
+bzal|O2 酸化|bza
+tol|酸化|bza
+bza|C2H5OH エステル化|bzet
+tol|CH3Cl アルキル化|oxyl
+tol|HNO3 (H2SO4) ニトロ化|onit
+onit|HNO3 (H2SO4) ニトロ化|dnt24
+onit|HNO3 (H2SO4) ニトロ化|dnt26
+dnt24|HNO3 (H2SO4) ニトロ化|tnt
+dnt26|HNO3 (H2SO4) ニトロ化|tnt
+benz|C2H5Cl アルキル化|etbz
+benz|CH3Cl アルキル化|tol
+benz|H2 (Pt) 水素付加|chex
+benz|Cl2, (Fe) 塩素化|clbz
+benz|H2SO4 スルホン化|sba
+benz|CH3CH=CH2 (H3PO4) 付加|cumene
+benz|HNO3 (H2SO4) ニトロ化|nbz
+c2h2|(Fe) 重合|benz
+clbz|NaOH (高温・高圧)|phona
+sba|NaOH アルカリ融解|phona
+phona|CO2 弱酸の遊離|phen
+phen|NaOH 中和|phona
+phen|ニトロ化|pic
+phen|Br2 臭素化|tbp
+phen|NaOH と CO2 (高圧)を反応させたのち、HCl で遊離|sal
+cumene|O2 酸化|chp
+chp|H2SO4 分解|phen+acetone
+sal|(CH3CO)2O アセチル化|asa
+sal|CH3OH エステル化|msal
+nbz|Sn, HCl 還元|anihcl
+anihcl|NaOH 弱塩基の遊離|ani
+ani|HCl 中和|anihcl
+ani|(CH3CO)2O アセチル化|acan
+ani|HCl, NaNO2 ジアゾ化|diaz
+diaz|高温 分解|phen
+diaz|ナトリウムフェノキシド ジアゾカップリング|azo
+nbz|HNO3 (H2SO4) ニトロ化|mdnb`
+    .split('\n').forEach((l) => {
+      const [from, lab, b] = l.split('|');
+      const to = b.split('+');
+      const it = { t: 'r', n: ORG.length + 1, from, lab, to, w: `${first(from)} ［${lab}］`, m: to.map(first).join('、') };
+      if (to.length > 1) it.k = to.map((x) => COMP[x].names.join('|'));
+      else it.a = COMP[to[0]].names;
+      ORG.push(it);
+    });
+  const N_REACT = ORG.length;
+  const N_ALI = 52; // 脂肪族の反応数（先頭から）
+
+  // 検出反応: 物質|示す反応（銀鏡／ヨード／空＝なし）
+  const KW = { 銀鏡: '銀鏡反応', ヨード: 'ヨードホルム反応' };
+  `etoh|ヨード
+ipoh|ヨード
+acetone|ヨード
+acho|銀鏡,ヨード
+hcooh|銀鏡
+hcoona|銀鏡
+hcooch3|銀鏡
+hcho|銀鏡
+meoh|
+acoh|
+acoet|
+et2o|`
+    .split('\n').forEach((l) => {
+      const [id, ks] = l.split('|');
+      const k = ks ? ks.split(',') : [];
+      ORG.push({ t: 'd', n: ORG.length + 1, id, k, w: `${first(id)}の検出反応`, m: k.length ? k.map((x) => KW[x]).join('・') : 'どちらも示さない' });
+    });
+  ORG.push({ t: 'l', n: ORG.length + 1, w: 'ヨードホルム反応を示す物質（すべて）', q: 'ヨードホルム反応を示す物質を、すべて答えよ（「、」で区切る）',
+    k: ['エタノール', 'アセトアルデヒド|エタナール', '2-プロパノール|イソプロピルアルコール', 'アセトン'], m: 'エタノール、アセトアルデヒド、2-プロパノール、アセトン' });
+  ORG.push({ t: 'l', n: ORG.length + 1, w: '銀鏡反応を示す物質（すべて）', q: '銀鏡反応を示す物質を、すべて答えよ（「、」で区切る）',
+    k: ['ギ酸ナトリウム', 'ギ酸メチル', 'ホルムアルデヒド|メタナール', 'アセトアルデヒド|エタナール', 'ギ酸'], m: 'ギ酸、ギ酸ナトリウム、ギ酸メチル、ホルムアルデヒド、アセトアルデヒド' });
+  PRESETS.organic = [[1, N_ALI], [N_ALI + 1, N_REACT], [N_REACT + 1, ORG.length], [1, ORG.length]];
+
+  function keysOk(input, keys) {
+    let rest = nameNorm(input);
+    return keys.every((k) => {
+      const hit = k.split('|').map(nameNorm).find((a) => rest.includes(a));
+      if (hit === undefined) return false;
+      rest = rest.replace(hit, '');
+      return true;
+    });
+  }
+
+  function orgJudge(w, input) {
+    const s = nameNorm(input);
+    if (!s) return false;
+    if (w.t === 'd') {
+      return ['銀鏡', 'ヨード'].every((x) => w.k.includes(x) === s.includes(x)) &&
+        (w.k.length > 0 || /なし|ない|示さ|無|×/.test(s));
+    }
+    if (w.k) return keysOk(input, w.k);
+    return w.a.some((a) => nameNorm(a) === s);
+  }
+
+  const plus = '<span class="plus">＋</span>';
+  function orgQuestion(w) {
+    if (w.t === 'r') return `<div class="rxn">${struct(w.from)}${arrow(w.lab)}<div class="blank"></div></div>`;
+    if (w.t === 'd') return `<div class="rxn">${struct(w.id)}</div><p class="ask">この物質が示す反応は？（銀鏡反応／ヨードホルム反応／どちらも示さない）</p>`;
+    return `<p class="ask">${esc(w.q)}</p>`;
+  }
+  function orgAnswer(w) {
+    if (w.t === 'r') return `<div class="rxn">${struct(w.from)}${arrow(w.lab)}${w.to.map(struct).join(plus)}</div>`;
+    if (w.t === 'd') return `<div class="rxn">${struct(w.id)}</div>${esc(w.m)}`;
+    return esc(w.m);
+  }
+  /* ---------- /有機化学 ---------- */
+
   const settingsKey = () => LS_SETTINGS + (MODE === 'word' ? '' : '.' + MODE);
 
   // 英熟語ターゲット1000（5訂版）
@@ -592,10 +890,10 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
 
   function setMode(m) {
     MODE = m;
-    DATA = { word: WORDS, idiom: IDIOMS, kobun: KOBUN, kanbun: KANBUN }[m] || WORDS;
+    DATA = { word: WORDS, idiom: IDIOMS, kobun: KOBUN, kanbun: KANBUN, organic: ORG }[m] || WORDS;
     byNo = new Map(DATA.map((x) => [x.n, x]));
     MAX_NO = DATA.length ? Math.max(...DATA.map((x) => x.n)) : 0;
-    LS_WRONG = { word: LS_WORD, idiom: LS_IDIOM_WRONG, kobun: LS_KOBUN_WRONG, kanbun: LS_KANBUN_WRONG }[m] || LS_WORD;
+    LS_WRONG = { word: LS_WORD, idiom: LS_IDIOM_WRONG, kobun: LS_KOBUN_WRONG, kanbun: LS_KANBUN_WRONG, organic: 'vt1900.organic.wrong' }[m] || LS_WORD;
     wrongSet = new Set(load(LS_WRONG, []).filter((n) => byNo.has(n)));
     wrongAns = load(LS_WRONG + '.ans', {});
     save(LS_MODE, m);
@@ -724,7 +1022,7 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     saveSettings();
 
     const pool = DATA.filter((w) => w.n >= from && w.n <= to);
-    startQuiz(shuffle(pool).slice(0, count), `${{ word: '', idiom: '熟語 ', kobun: '古文 ', kanbun: '漢文 ' }[MODE]}${from}〜${to}`);
+    startQuiz(shuffle(pool).slice(0, count), `${{ word: '', idiom: '熟語 ', kobun: '古文 ', kanbun: '漢文 ', organic: '有機 ' }[MODE]}${from}〜${to}`);
   });
 
   $('#btn-retest-all').addEventListener('click', retestStored);
@@ -786,8 +1084,11 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     $('#quiz-progress').textContent = `${quiz.i + 1} / ${quiz.list.length}`;
     $('#bar-fill').style.width = `${(quiz.i / quiz.list.length) * 100}%`;
     $('#card-no').textContent = `No. ${w.n}`;
-    $('#card-word').textContent = w.w;
-    $('#card-word').classList.toggle('long', w.w.length > 14);
+    const cw = $('#card-word');
+    cw.classList.toggle('org', !!w.t);
+    if (w.t) { cw.innerHTML = orgQuestion(w); cw.classList.remove('long'); }
+    else { cw.textContent = w.w; cw.classList.toggle('long', w.w.length > 14); }
+    $('#answer').placeholder = MODE === 'organic' ? '名称（または反応名）を入力（Enterで判定）' : '日本語の意味を入力（Enterで判定）';
     const prev = quiz.showPrev && wrongSet.has(w.n) ? prevText(w.n) : '';
     $('#prev-note').textContent = prev;
     $('#prev-note').hidden = !prev;
@@ -804,7 +1105,7 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     stopTimer();
     const w = quiz.list[quiz.i];
     const input = skipped ? '' : $('#answer').value.trim();
-    const ok = skipped ? false : (quiz.auto ? autoJudge(input, w.m) : false);
+    const ok = skipped ? false : (quiz.auto ? (w.t ? orgJudge(w, input) : autoJudge(input, w.m)) : false);
 
     quiz.cur = { word: w, input, ok, manual: !quiz.auto && !skipped, timedOut: !!timedOut };
     quiz.phase = 'feedback';
@@ -812,7 +1113,8 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     $('#answer-area').hidden = true;
     $('#feedback').hidden = false;
     $('#fb-user').textContent = input || '（無回答）';
-    $('#fb-correct').textContent = w.m;
+    if (w.t) $('#fb-correct').innerHTML = orgAnswer(w);
+    else $('#fb-correct').textContent = w.m;
     $('#answer').blur();
     renderVerdict();
   }
