@@ -260,6 +260,7 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
 #timer.low #timer-text { color: var(--ng); }
 .tabs button { padding: 10px 4px; font-size: 0.9rem; }
 .tabs { flex-wrap: wrap; }
+#prev-note { background: var(--ng-bg); color: var(--ng); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font-size: 0.95rem; }
 </style>
 </head>
 <body>
@@ -333,6 +334,13 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
         </label>
       </div>
 
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" id="show-prev" checked>
+          出題中に「前回は〜と答えました」を表示する（前回間違えた単語のみ）
+        </label>
+      </div>
+
       <button type="button" class="primary" id="btn-start">テスト開始</button>
       <p class="error" id="setup-error" role="alert"></p>
     </div>
@@ -361,6 +369,7 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
       <div class="card-word" id="card-word"></div>
 
       <div id="answer-area">
+        <div id="prev-note" hidden></div>
         <div id="timer" hidden>
           <div id="timer-bar"><div id="timer-fill"></div></div>
           <span id="timer-text"></span>
@@ -462,6 +471,7 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     } catch (e) { /* 保存できない環境では記録なしで動かす */ }
   };
 
+  let wrongAns = {}; // 間違えたときに答えた内容 { 番号: 入力 }
   let wrongSet = new Set(load(LS_WRONG, []).filter((n) => byNo.has(n)));
   const saveWrong = () => save(LS_WRONG, [...wrongSet].sort((a, b) => a - b));
 
@@ -587,6 +597,7 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     MAX_NO = DATA.length ? Math.max(...DATA.map((x) => x.n)) : 0;
     LS_WRONG = { word: LS_WORD, idiom: LS_IDIOM_WRONG, kobun: LS_KOBUN_WRONG, kanbun: LS_KANBUN_WRONG }[m] || LS_WORD;
     wrongSet = new Set(load(LS_WRONG, []).filter((n) => byNo.has(n)));
+    wrongAns = load(LS_WRONG + '.ans', {});
     save(LS_MODE, m);
     renderMode();
   }
@@ -629,6 +640,7 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     info: $('#range-info'),
     auto: $('#auto-judge'),
     time: $('#time-limit'),
+    prev: $('#show-prev'),
     error: $('#setup-error'),
   };
 
@@ -668,11 +680,12 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     el.count.value = s.count;
     el.auto.checked = s.auto !== false;
     el.time.value = s.time || 0;
+    el.prev.checked = s.prev !== false;
   }
 
   function saveSettings() {
     save(settingsKey(), {
-      from: +el.from.value, to: +el.to.value, count: +el.count.value, auto: el.auto.checked, time: +el.time.value || 0,
+      from: +el.from.value, to: +el.to.value, count: +el.count.value, auto: el.auto.checked, time: +el.time.value || 0, prev: el.prev.checked,
     });
   }
 
@@ -730,6 +743,7 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
       cur: null,
       auto: el.auto.checked,
       limit: clamp(parseInt(el.time.value, 10) || 0, 0, 300),
+      showPrev: el.prev.checked,
     };
     show('quiz');
     renderQuestion();
@@ -757,6 +771,12 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     timerId = setInterval(tick, 100);
   }
 
+  function prevText(n) {
+    if (!(n in wrongAns)) return '前回は間違えました';
+    const a = wrongAns[n];
+    return a ? `前回は「${a}」と答えて間違えました` : '前回は無回答（時間切れなど）で間違えました';
+  }
+
   function renderQuestion() {
     const w = quiz.list[quiz.i];
     quiz.phase = 'answer';
@@ -768,6 +788,9 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     $('#card-no').textContent = `No. ${w.n}`;
     $('#card-word').textContent = w.w;
     $('#card-word').classList.toggle('long', w.w.length > 14);
+    const prev = quiz.showPrev && wrongSet.has(w.n) ? prevText(w.n) : '';
+    $('#prev-note').textContent = prev;
+    $('#prev-note').hidden = !prev;
 
     $('#answer').value = '';
     $('#answer-area').hidden = false;
@@ -811,9 +834,10 @@ const WORDS = [{"n":1,"w":"create","m":"を創り出す；を引き起こす"},{
     quiz.results.push({ word, ok, input });
 
     // 間違いの記録を更新（正解したら記録から外す）
-    if (ok) wrongSet.delete(word.n);
-    else wrongSet.add(word.n);
+    if (ok) { wrongSet.delete(word.n); delete wrongAns[word.n]; }
+    else { wrongSet.add(word.n); wrongAns[word.n] = input; }
     saveWrong();
+    save(LS_WRONG + '.ans', wrongAns);
 
     quiz.i += 1;
     if (quiz.i >= quiz.list.length) showResult();
