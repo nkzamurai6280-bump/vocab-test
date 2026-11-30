@@ -679,9 +679,37 @@ azo|p-ヒドロキシアゾベンゼン；p-フェニルアゾフェノール|C6
     return `<svg class="ring" viewBox="-40 0 180 100" aria-hidden="true">${g}</svg>`;
   }
 
+  // 環状構造を含む特別な化合物は個別にSVGで描く
+  const hexPts = (cx, cy, r, st) => [0, 1, 2, 3, 4, 5].map((k) => {
+    const a = ((st + 60 * k) * Math.PI) / 180;
+    return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
+  }).join(' ');
+  const hexa = (cx, cy, r, st, circle) => `<polygon points="${hexPts(cx, cy, r, st)}" fill="none" stroke="currentColor" stroke-width="2"/>` +
+    (circle ? `<circle cx="${cx}" cy="${cy}" r="${(r * 0.6).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.5"/>` : '');
+  const ln = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-width="2"/>`;
+  const tx = (x, y, t, a) => `<text x="${x}" y="${y}" text-anchor="${a || 'middle'}">${esc(sub(t))}</text>`;
+  const svg = (vb, w, h, g) => `<svg class="ring" viewBox="${vb}" style="width:${w}px;height:${h}px" aria-hidden="true">${g}</svg>`;
+  const SPECIAL = {
+    chex: () => svg('-40 0 180 100', 150, 84, hexa(50, 50, 20, -90, false)),
+    naph: () => svg('-40 0 180 100', 150, 84, hexa(33, 50, 20, -90, true) + hexa(67.6, 50, 20, -90, true)),
+    eo: () => svg('-40 0 180 100', 150, 84, ln(38, 64, 47, 48) + ln(62, 64, 53, 48) + ln(38, 64, 62, 64) +
+      tx(50, 45, 'O') + tx(33, 80, 'H2C') + tx(67, 80, 'CH2')),
+    phtan: () => svg('-40 0 180 100', 150, 84, hexa(35, 50, 20, -90, true) + ln(52.3, 40, 67, 36) + ln(52.3, 60, 67, 64) +
+      ln(67, 36, 75, 46) + ln(67, 64, 75, 54) + tx(80, 54, 'O') +
+      ln(65.5, 36, 65.5, 28) + ln(68.5, 36, 68.5, 28) + tx(67, 24, 'O') +
+      ln(65.5, 64, 65.5, 72) + ln(68.5, 64, 68.5, 72) + tx(67, 85, 'O')),
+    azo: () => svg('0 10 190 80', 230, 97, hexa(30, 50, 18, 0, true) + ln(48, 50, 57, 50) + tx(62, 55, 'N') +
+      ln(67, 48, 75, 48) + ln(67, 52, 75, 52) + tx(80, 55, 'N') + ln(85, 50, 98, 50) +
+      hexa(116, 50, 18, 0, true) + ln(134, 50, 143, 50) + tx(145, 55, 'OH', 'start')),
+    ps: () => svg('0 15 125 100', 130, 104, 'M'.length ? (
+      '<path d="M28 28 H18 V98 H28 M98 28 H108 V98 H98" fill="none" stroke="currentColor" stroke-width="2"/>' +
+      tx(45, 50, 'CH') + tx(85, 50, 'CH2') + ln(57, 46, 71, 46) + ln(45, 54, 45, 60) + hexa(45, 78, 18, -90, true) +
+      '<text x="112" y="108" style="font-style:italic">n</text>') : ''),
+  };
+
   function struct(id) {
     const c = COMP[id];
-    const body = c.f[0] === '@' ? ring(c.f.slice(1)) : `<span class="fm">${esc(sub(c.f))}</span>`;
+    const body = SPECIAL[id] ? SPECIAL[id]() : c.f[0] === '@' ? ring(c.f.slice(1)) : `<span class="fm">${esc(sub(c.f))}</span>`;
     return `<div class="cmpd">${body}<div class="cn">${esc(c.names[0])}</div></div>`;
   }
   const arrow = (lab) => `<div class="arr">${esc(sub(lab))}<span class="ln">→</span></div>`;
