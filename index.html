@@ -273,6 +273,25 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
 .blank { width: 96px; height: 64px; border: 2px dashed var(--line); border-radius: 8px; }
 .plus { font-size: 1.3rem; }
 .ask { color: var(--muted); margin: 12px 0 0; }
+#pad-wrap { margin-bottom: 14px; }
+#pad { display: block; width: 100%; height: 220px; touch-action: none; color: var(--ink); background-color: var(--paper);
+  border: 1px solid var(--line); border-radius: 8px;
+  background-image: linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line));
+  background-size: 100% 1px, 1px 100%; background-position: center, center; background-repeat: no-repeat; }
+#pad-wrap .btn-row { margin-top: 8px; }
+.card-word.kj { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 1.5rem; line-height: 1.9; margin-bottom: 20px; }
+.tgt { color: var(--accent); font-weight: 700; border-bottom: 3px double currentColor; }
+.kjans { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 2.2rem; line-height: 1.3; }
+.kjsent { color: var(--muted); font-size: 0.95rem; }
+img.hw { display: block; max-width: 100%; max-height: 150px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+.verdict:not(.ok):not(.ng) { background: var(--paper); }
+#sense-note { display: inline-block; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; font-size: 0.85rem; color: var(--muted); margin-bottom: 12px; }
+.sense-sum { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
+.senses { list-style: none; margin: 6px 0 0; padding: 0; }
+.senses li { padding: 3px 0; font-weight: 600; }
+.senses li b { display: inline-block; width: 1.3em; }
+.senses li.ok { color: var(--ok); }
+.senses li.ng { color: var(--ng); }
 </style>
 </head>
 <body>
@@ -280,7 +299,7 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
 
   <!-- 設定画面 -->
   <section id="screen-setup" class="screen">
-    <h1>単語・熟語・古文・漢文・有機<span>書き込みテスト</span></h1>
+    <h1>単語・熟語・古文・漢文・有機・漢字<span>書き込みテスト</span></h1>
 
     <div class="tabs" id="mode-tabs" role="tablist">
       <button type="button" role="tab" data-mode="word">単語 1900</button>
@@ -288,7 +307,16 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
       <button type="button" role="tab" data-mode="kobun">古文 400</button>
       <button type="button" role="tab" data-mode="kanbun">漢文 100</button>
       <button type="button" role="tab" data-mode="organic">有機反応</button>
+      <button type="button" role="tab" data-mode="kanji">入試漢字</button>
     </div>
+
+    <details class="panel" id="kanji-import" hidden>
+      <summary>入試漢字データの取り込み（<span id="kanji-count"></span>）</summary>
+      <p class="note">1行に1問、タブ区切りで「問題文（書く語をかなにして【　】で囲む）」と「答えの漢字」を貼り付けてください。例: 事態を【しゅうしゅう】する［タブ］収拾</p>
+      <textarea id="kanji-text" rows="6"></textarea>
+      <div class="btn-row"><button type="button" class="primary" id="btn-kanji-import">取り込む</button></div>
+      <p class="note" id="kanji-status" role="status"></p>
+    </details>
 
     <details class="panel" id="idiom-import" hidden>
       <summary>熟語データの取り込み（<span id="idiom-count">未取り込み</span>）</summary>
@@ -354,6 +382,13 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
         </label>
       </div>
 
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" id="all-senses">
+          熟語で意味が複数あるときは、すべての意味を答えたときだけ正解にする
+        </label>
+      </div>
+
       <button type="button" class="primary" id="btn-start">テスト開始</button>
       <p class="error" id="setup-error" role="alert"></p>
     </div>
@@ -383,9 +418,14 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
 
       <div id="answer-area">
         <div id="prev-note" hidden></div>
+        <div id="sense-note" hidden></div>
         <div id="timer" hidden>
           <div id="timer-bar"><div id="timer-fill"></div></div>
           <span id="timer-text"></span>
+        </div>
+        <div id="pad-wrap" hidden>
+          <canvas id="pad"></canvas>
+          <div class="btn-row"><button type="button" id="btn-pad-clear">書き直す（消す）</button></div>
         </div>
         <input type="text" id="answer" autocomplete="off" autocapitalize="off" spellcheck="false"
                placeholder="日本語の意味を入力（Enterで判定）">
@@ -402,6 +442,8 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--paper);
           <dt>正解</dt><dd id="fb-correct"></dd>
         </dl>
         <div class="btn-row">
+          <button type="button" class="primary" id="btn-self-ok" hidden>○ 書けた</button>
+          <button type="button" id="btn-self-ng" hidden>× 書けなかった</button>
           <button type="button" class="primary" id="btn-next">次へ（Enter）</button>
           <button type="button" id="btn-toggle">判定を変更する</button>
         </div>
@@ -882,6 +924,260 @@ et2o|`
   }
   /* ---------- /有機化学 ---------- */
 
+  /* ---------- 入試漢字（手書き） ---------- */
+  const KANJI_SAMPLE = `1|【シュウチャク】（一つのことにとらわれること）|執着
+2|【チンプ】（ありふれて平凡なさま）|陳腐
+3|【ソウシツ】（うしなうこと）|喪失
+4|【トロ】（かくさずのべる）|吐露
+5|【エンカツ】（なめらか）|円滑
+6|【コイ】（わざとそうすること）|故意
+7|【コユウ】（そのものだけにある性質）|固有
+8|【イキョ】（よりどころにする）|依拠
+9|【カイギ】（うたがう）|懐疑
+10|【カジョウ】（程度を超えた）|過剰
+11|【ゲンカク】（きびしい）|厳格
+12|批評眼を【キタ】える|鍛
+13|【ギンミ】（詳しく調べ選ぶ）|吟味
+14|【クチク】（追いはらう）|駆逐
+15|【キョウイ】（おびやかす力）|脅威
+16|【キョウイ】（おどろき）|驚異
+17|【キカイ】（好都合な時期・チャンス）|機会
+18|【ケイイ】（いきさつ）|経緯
+19|【ケッカン】（かけていて足りないもの）|欠陥
+20|【イツダツ】（それる・はずれる）|逸脱
+21|【シテキ】（問題となる事柄をさし示す）|指摘
+22|【シゲキ】（生物に反応を起こさせるもの）|刺激
+23|【ショウゲキ】（ショック）|衝撃
+24|【ジョジュツ】（のべる）|叙述
+25|【セッシュ】（とり入れる）|摂取
+26|【タイショウ】（相手・目標）|対象
+27|【タイショウ】（比較・コントラスト）|対照
+28|【タイショウ】（二つが完全に向き合うさま）|対称
+29|【テイタイ】（はかどらずにとどこおる）|停滞
+30|【トウシュウ】（そのまま受けつぐ）|踏襲
+31|【カンシン】（興味）|関心
+32|【カンシン】（よろこぶ気持ち）|歓心
+33|【ヘイオン】（おだやか）|平穏
+34|【ホウキ】（すてる）|放棄
+35|【モホウ】（まね）|模倣
+36|【ヨイン】（物事が消えた後まで残る味わい）|余韻
+37|【ショウカイ】（とりもってひきあわせる）|紹介
+38|【ジュウナン】（やわらか・しなやか）|柔軟
+39|【ツイキュウ】（おいもとめる）|追求
+40|【ツイキュウ】（学問的に真相を明らかにする）|追究
+41|【ツイキュウ】（責任などを責め問いただす）|追及
+42|【ジョウショ】（折にふれて起きる気分）|情緒
+43|【ゲンミツ】（きびしくこまかいさま）|厳密
+44|【シサ】（大事なことをそれとなく気づかせる）|示唆
+45|【セイギョ】（おもうように支配する）|制御
+46|【トナ】える（主張する・声に出して言う）|唱
+47|【シサク】（深く考える）|思索
+48|【キョウシュウ】（昔を懐かしむ・ノスタルジー）|郷愁
+49|【キケン】（あぶないこと）|危険
+50|【ガイネン】（あるものがどういうものかを表したもの）|概念
+51|【ケイカイ】（注意し用心する）|警戒
+52|【カンショウ】（かんじて悲しむこと）|感傷
+53|【カンショウ】（たち入る・口出しする）|干渉
+54|【カンショウ】（芸術などを味わう）|鑑賞
+55|【ゲイゴウ】（他人の考えにあわせる）|迎合
+56|【フウチョウ】（世の中の傾向や流れ）|風潮
+57|【ユイイツ】（ただひとつ）|唯一
+58|【ケンショウ】（調べて明らかにする）|検証
+59|【リッキャク】（よりどころにする）|立脚
+60|【ビサイ】（きわめてこまかい）|微細
+61|【キセイ】（すでにできあがっている）|既成
+62|【キセイ】（きまりによりおさえとめる）|規制
+63|【ハアク】（しっかり理解する）|把握
+64|【ロンキュウ】（話を他のことにまでおよぼす）|論及
+65|【ヨウシャ】（ゆるすこと）|容赦
+66|【バイカイ】（なかだちをする・とりもつ）|媒介
+67|【オンケイ】（めぐみ）|恩恵
+68|【キバン】（土台）|基盤
+69|【イギ】（いみ）|意義
+70|【イギ】（ことなる見解）|異議
+71|【イギ】を正して相手に向かう|威儀
+72|【カンキュウ】（ゆるやかなこととはやいこと）|緩急
+73|【カクウ】（想像で作られたもの）|架空
+74|【ショウチョウ】（わかりにくいものを何かのかたちで表す）|象徴
+75|【ショウチョウ】（衰えることと盛んになること）|消長
+76|【チクセキ】（たくわえる）|蓄積
+77|【ギキョク】（演劇の脚本）|戯曲
+78|【キンチョウ】（はりつめてゆるみがない）|緊張
+79|【ケイショウ】（うけつぐ）|継承
+80|【カンキョウ】（生物を取りまく外界）|環境
+81|【カンキョウ】（かんじてきょうみをもつ）|感興
+82|【セイケツ】（きれいでよごれがないこと）|清潔
+83|【ゾウオ】（にくしみ）|憎悪
+84|【タイショ】（うまく始末する）|対処
+85|【タンテキ】（率直で要点をとらえたさま）|端的
+86|【テイコウ】（力にはりあい逆らう）|抵抗
+87|【グウゼン】（たまたま）|偶然
+88|【ケイトウ】（心をかたむけ熱中する）|傾倒
+89|【トウヒ】（困難をさけてにげる）|逃避
+90|【トウヒ】（理に合うか合わないか）|当否
+91|【ユウヘイ】（とじこめること）|幽閉
+92|【カンキ】（呼びおこす）|喚起
+93|【カンキ】（よろこび）|歓喜
+94|【キハク】（うすい）|希薄
+95|【キョウジュ】（うけいれ楽しむこと）|享受
+96|【ホウカイ】（くずれこわれる）|崩壊
+97|【ハイジョ】（おしのけ取りのぞく）|排除
+98|【カイコ】（過去をかえりみる）|回顧
+99|【カイコ】（昔をなつかしく思い出す）|懐古
+100|【カンガイ】（かんじて心を動かす）|感慨
+101|【ケイキ】（きっかけ）|契機
+102|【フンゼン】（怒るさま）|憤然
+103|【キョゼツ】（こばむ）|拒絶
+104|【ヘンキョウ】（せまくかたよっている）|偏狭
+105|【ヘンキョウ】（中央から離れた世界）|辺境
+106|【ボウダイ】（量や規模がおおきい）|膨大
+107|【ヨユウ】（ゆとり）|余裕
+108|【ショサン】（生みだしたもの）|所産
+109|【ボンヨウ】（ありきたりで普通）|凡庸
+110|【ヒョウハク】（さすらう・旅をする）|漂泊
+111|【ヒョウハク】（述べあらわす）|表白
+112|【ボウケン】（あぶないことをあえてする）|冒険
+113|【ジタイ】（ことのなりゆき）|事態
+114|【キギョウ】（会社）|企業
+115|【コウケン】（力をつくす）|貢献
+116|【コクメイ】（細かく丹念）|克明
+117|【センイ】（細い糸状の物質）|繊維
+118|【ジュヨウ】（もとめ）|需要
+119|【ジュヨウ】（うけいれる）|受容
+120|【ロテイ】（外にあらわれ出ること）|露呈
+145|【ヨウイ】（やさしい・簡単）|容易
+146|【カンゲン】（相手の気にいる巧みなことば）|甘言
+147|【カンゲン】（本質的なものに戻す）|還元
+148|【カンゲン】（いいかえる）|換言
+149|【ゲンシュク】（おごそか）|厳粛
+150|【アッパク】（押しつけ、せまる）|圧迫
+151|【ケンチョ】（いちじるしく目につく）|顕著
+152|【チャクガン】（めのつけどころ）|着眼
+153|【キキ】（あぶないとき）|危機
+154|【エイキョウ】（他に作用が及ぶこと）|影響
+155|【ダイショウ】（つぐない）|代償
+156|【トボ】しい（少ない・まずしい）|乏
+157|【センレン】（みがきをかけ、あか抜けたものにする）|洗練
+158|【ジュンスイ】（余分なものが混じらない）|純粋
+159|【ダキョウ】（おりあいをつけ、事をまとめる）|妥協
+160|【キハン】（手本となるべき基準）|規範
+161|【ケンメイ】（力いっぱい・いのちがけ）|懸命
+162|【ケンメイ】（かしこい）|賢明
+163|【クジュウ】（くるしく悩むこと）|苦渋
+164|【タイシャク】（かすことと かりること）|貸借
+165|【カイサイ】（行事などをひらき、行う）|開催
+166|【ナットク】（認めて承知する）|納得
+167|聞き【ア】きた（嫌になる・充分まんぞくする）|飽
+168|【シンコク】（切実で重大）|深刻
+241|【シュウカク】（成果・得たもの）|収穫
+242|【タイダ】（おこたる・なまける）|怠惰
+243|【ドウヨウ】（うごいて不安定になる）|動揺
+244|【キョヒ】（こばむ・はねつける）|拒否
+245|【シュウセキ】（あつまってつみかさなる）|集積
+246|【ヘンゲン】（あらわれたり消えたりする・すばやくかわる）|変幻
+247|【シンチョウ】（軽はずみではない）|慎重
+248|【コウハン】（領域がひろい）|広範
+249|【ゼニン】（よしとみとめる）|是認
+250|【シンサン】（つらい苦しみ）|辛酸
+251|【デントウ】（長い歴史によって培われたもの）|伝統
+252|恩師に【オ】うところ（おかげをこうむる）|負
+253|【イガイ】（予想していない）|意外
+254|【ケンキョ】（ひかえめ）|謙虚
+255|【イシン】（威光・信望）|威信
+256|【ダッキャク】（抜け出す）|脱却
+257|【セッショク】（ふれる・交渉をもつ）|接触
+258|【テキカク】（たしかで間違いがない）|的確
+259|【ネントウ】（胸の内・心）|念頭
+260|【ガンキョウ】（がんこで屈せずつよい）|頑強
+261|【コウフン】（感情の高まり）|興奮
+262|家族のことを【カエリ】みる（ふりかえって考える）|顧
+263|【キジュン】（物事の尺度になるもの）|基準
+264|【ジメイ】（わかりきっている）|自明`.split('\n').map((l) => {
+    const [n, w, m] = l.split('|');
+    return { n: +n, w, m };
+  });
+  let KANJI = (() => {
+    const d = load('vt1900.kanji.data', []);
+    return Array.isArray(d) && d.length ? d : KANJI_SAMPLE;
+  })();
+  const kjQuestion = (w) => esc(w.w).replace(/【(.*?)】/g, '<span class="tgt">$1</span>');
+  const kjAnswer = (w) => `<div class="kjans">${esc(w.m)}</div><div class="kjsent">${esc(w.w).replace(/【.*?】/, `<span class="tgt">${esc(w.m)}</span>`)}</div>`;
+
+  // 「問題文（書く語をかなにして【】で囲む）［タブ］答えの漢字」を1行1問で読み取る
+  function parseKanji(text) {
+    const out = [];
+    text.split(/\r?\n/).forEach((raw) => {
+      const p = raw.split('\t').map((s) => s.trim()).filter(Boolean);
+      if (p.length < 2) return;
+      const hasNo = /^\d+$/.test(p[0]);
+      const q = hasNo ? p[1] : p[0];
+      const a = hasNo ? p[2] : p[1];
+      if (q && a && /【.+?】/.test(q)) out.push({ n: out.length + 1, w: q, m: a });
+    });
+    return out;
+  }
+
+  // 手書き欄
+  let padInk = false;
+  function initPad() {
+    const c = $('#pad');
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(c.clientWidth * dpr);
+    c.height = Math.round(c.clientHeight * dpr);
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    g.lineWidth = 4;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.strokeStyle = getComputedStyle(c).color;
+    c._g = g;
+    padInk = false;
+  }
+  (() => {
+    const c = $('#pad');
+    let drawing = false;
+    let last = null;
+    const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    c.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      drawing = true;
+      last = pos(e);
+      c.setPointerCapture(e.pointerId);
+      c._g.beginPath();
+      c._g.moveTo(last[0], last[1]);
+      c._g.lineTo(last[0] + 0.1, last[1]);
+      c._g.stroke();
+      padInk = true;
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      const p = pos(e);
+      c._g.beginPath();
+      c._g.moveTo(last[0], last[1]);
+      c._g.lineTo(p[0], p[1]);
+      c._g.stroke();
+      last = p;
+    });
+    ['pointerup', 'pointercancel'].forEach((t) => c.addEventListener(t, () => { drawing = false; }));
+    $('#btn-pad-clear').addEventListener('click', initPad);
+  })();
+
+  $('#btn-kanji-import').addEventListener('click', () => {
+    const list = parseKanji($('#kanji-text').value);
+    const st = $('#kanji-status');
+    if (!list.length) {
+      st.textContent = '読み取れませんでした。問題文に【　】があるか、タブで区切られているかを確認してください。';
+      return;
+    }
+    KANJI = list;
+    save('vt1900.kanji.data', list);
+    st.textContent = `${list.length}問を取り込みました。`;
+    $('#kanji-text').value = '';
+    $('#kanji-import').open = false;
+    setMode('kanji');
+  });
+  /* ---------- /入試漢字 ---------- */
+
   const settingsKey = () => LS_SETTINGS + (MODE === 'word' ? '' : '.' + MODE);
 
   // 英熟語ターゲット1000（5訂版）
@@ -918,12 +1214,18 @@ et2o|`
 
   function setMode(m) {
     MODE = m;
-    DATA = { word: WORDS, idiom: IDIOMS, kobun: KOBUN, kanbun: KANBUN, organic: ORG }[m] || WORDS;
+    DATA = { word: WORDS, idiom: IDIOMS, kobun: KOBUN, kanbun: KANBUN, organic: ORG, kanji: KANJI }[m] || WORDS;
     byNo = new Map(DATA.map((x) => [x.n, x]));
     MAX_NO = DATA.length ? Math.max(...DATA.map((x) => x.n)) : 0;
-    LS_WRONG = { word: LS_WORD, idiom: LS_IDIOM_WRONG, kobun: LS_KOBUN_WRONG, kanbun: LS_KANBUN_WRONG, organic: 'vt1900.organic.wrong' }[m] || LS_WORD;
+    LS_WRONG = { word: LS_WORD, idiom: LS_IDIOM_WRONG, kobun: LS_KOBUN_WRONG, kanbun: LS_KANBUN_WRONG, organic: 'vt1900.organic.wrong', kanji: 'vt1900.kanji.wrong' }[m] || LS_WORD;
     wrongSet = new Set(load(LS_WRONG, []).filter((n) => byNo.has(n)));
     wrongAns = load(LS_WRONG + '.ans', {});
+    if (m === 'kanji') {
+      const mx = Math.max(1, ...KANJI.map((x) => x.n));
+      PRESETS.kanji = [];
+      for (let s = 1; s <= mx; s += 48) PRESETS.kanji.push([s, Math.min(mx, s + 47)]);
+      PRESETS.kanji.push([1, mx]);
+    }
     save(LS_MODE, m);
     renderMode();
   }
@@ -933,6 +1235,8 @@ et2o|`
     document.querySelectorAll('#mode-tabs button').forEach((b) =>
       b.setAttribute('aria-selected', String(b.dataset.mode === MODE)));
     $('#idiom-import').hidden = true; // データは内蔵済み
+    $('#kanji-import').hidden = MODE !== 'kanji';
+    $('#kanji-count').textContent = (KANJI === KANJI_SAMPLE ? '内蔵・書き取りA ' : '') + KANJI.length + '問';
     $('#idiom-count').textContent = IDIOMS.length ? `${IDIOMS.length}件` : '未取り込み';
     if (idiom && !IDIOMS.length) $('#idiom-import').open = true;
     $('#presets').innerHTML = PRESETS[MODE].map(([a, b], i, arr) =>
@@ -967,6 +1271,7 @@ et2o|`
     auto: $('#auto-judge'),
     time: $('#time-limit'),
     prev: $('#show-prev'),
+    all: $('#all-senses'),
     error: $('#setup-error'),
   };
 
@@ -1007,11 +1312,12 @@ et2o|`
     el.auto.checked = s.auto !== false;
     el.time.value = s.time || 0;
     el.prev.checked = s.prev !== false;
+    el.all.checked = s.all === true;
   }
 
   function saveSettings() {
     save(settingsKey(), {
-      from: +el.from.value, to: +el.to.value, count: +el.count.value, auto: el.auto.checked, time: +el.time.value || 0, prev: el.prev.checked,
+      from: +el.from.value, to: +el.to.value, count: +el.count.value, auto: el.auto.checked, time: +el.time.value || 0, prev: el.prev.checked, all: el.all.checked,
     });
   }
 
@@ -1050,7 +1356,7 @@ et2o|`
     saveSettings();
 
     const pool = DATA.filter((w) => w.n >= from && w.n <= to);
-    startQuiz(shuffle(pool).slice(0, count), `${{ word: '', idiom: '熟語 ', kobun: '古文 ', kanbun: '漢文 ', organic: '有機 ' }[MODE]}${from}〜${to}`);
+    startQuiz(shuffle(pool).slice(0, count), `${{ word: '', idiom: '熟語 ', kobun: '古文 ', kanbun: '漢文 ', organic: '有機 ', kanji: '漢字 ' }[MODE]}${from}〜${to}`);
   });
 
   $('#btn-retest-all').addEventListener('click', retestStored);
@@ -1070,6 +1376,7 @@ et2o|`
       auto: el.auto.checked,
       limit: clamp(parseInt(el.time.value, 10) || 0, 0, 300),
       showPrev: el.prev.checked,
+      all: el.all.checked,
     };
     show('quiz');
     renderQuestion();
@@ -1097,7 +1404,37 @@ et2o|`
     timerId = setInterval(tick, 100);
   }
 
+  /* ---------- 意味の数と意味ごとの判定 ---------- */
+  function splitTop(s, sep) {
+    const out = [];
+    let d = 0, cur = '';
+    for (const ch of s) {
+      if ('（(〔［['.includes(ch)) d++;
+      else if ('）)〕］]'.includes(ch)) d = Math.max(0, d - 1);
+      if (ch === sep && d === 0) { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur);
+    return out.map((x) => x.trim()).filter(Boolean);
+  }
+  // ①②…があればそれを、なければ「；」区切りを、別々の意味として数える
+  function senses(m) {
+    if (MODE !== 'idiom') return [m]; // 意味の数え上げは熟語のみ
+    const c = m.match(/[①-⑳][^①-⑳]*/g);
+    if (c && c.length >= 2) return c.map((x) => x.trim());
+    const p = splitTop(m, '；');
+    return p.length ? p : [m];
+  }
+  function sensesHtml(c) {
+    const { ss, hits, word } = c;
+    if (ss.length < 2) return esc(word.m);
+    const rows = ss.map((s, i) =>
+      `<li class="${hits ? (hits[i] ? 'ok' : 'ng') : ''}"><b>${hits ? (hits[i] ? '○' : '×') : '・'}</b> ${esc(s)}</li>`).join('');
+    const got = hits ? hits.filter(Boolean).length : -1;
+    return `<div class="sense-sum">意味は${ss.length}個${got >= 0 ? `（${got}個 答えられました）` : ''}</div><ul class="senses">${rows}</ul>`;
+  }
+
   function prevText(n) {
+    if (MODE === 'kanji') return '前回は書けませんでした';
     if (!(n in wrongAns)) return '前回は間違えました';
     const a = wrongAns[n];
     return a ? `前回は「${a}」と答えて間違えました` : '前回は無回答（時間切れなど）で間違えました';
@@ -1114,40 +1451,67 @@ et2o|`
     $('#card-no').textContent = `No. ${w.n}`;
     const cw = $('#card-word');
     cw.classList.toggle('org', !!w.t);
-    if (w.t) { cw.innerHTML = orgQuestion(w); cw.classList.remove('long'); }
+    cw.classList.toggle('kj', MODE === 'kanji');
+    if (MODE === 'kanji') { cw.innerHTML = kjQuestion(w); cw.classList.remove('long'); }
+    else if (w.t) { cw.innerHTML = orgQuestion(w); cw.classList.remove('long'); }
     else { cw.textContent = w.w; cw.classList.toggle('long', w.w.length > 14); }
     $('#answer').placeholder = MODE === 'organic' ? '名称（または反応名）を入力（Enterで判定）' : '日本語の意味を入力（Enterで判定）';
     const prev = quiz.showPrev && wrongSet.has(w.n) ? prevText(w.n) : '';
     $('#prev-note').textContent = prev;
     $('#prev-note').hidden = !prev;
+    const nSense = w.t ? 1 : senses(w.m).length;
+    $('#sense-note').textContent = `意味は${nSense}個`;
+    $('#sense-note').hidden = nSense < 2;
 
     $('#answer').value = '';
     $('#answer-area').hidden = false;
     $('#feedback').hidden = true;
     $('#answer').focus();
     startTimer();
+    const kj = MODE === 'kanji';
+    $('#pad-wrap').hidden = !kj;
+    $('#answer').hidden = kj;
+    $('#btn-submit').textContent = kj ? '答えを見る' : '判定する';
+    if (kj) initPad();
   }
 
   function submitAnswer(skipped, timedOut) {
     if (quiz.phase !== 'answer') return;
     stopTimer();
     const w = quiz.list[quiz.i];
+    const kj = MODE === 'kanji';
+    const img = kj && padInk && !skipped ? $('#pad').toDataURL('image/png') : '';
     const input = skipped ? '' : $('#answer').value.trim();
-    const ok = skipped ? false : (quiz.auto ? (w.t ? orgJudge(w, input) : autoJudge(input, w.m)) : false);
+    const ss = w.t ? [w.m] : senses(w.m);
+    const hits = (skipped || !quiz.auto || w.t) ? null : ss.map((s) => autoJudge(input, s));
+    const ok = skipped ? false : (quiz.auto
+      ? (w.t ? orgJudge(w, input) : (quiz.all && ss.length > 1 ? hits.every(Boolean) : autoJudge(input, w.m)))
+      : false);
 
-    quiz.cur = { word: w, input, ok, manual: !quiz.auto && !skipped, timedOut: !!timedOut };
+    quiz.cur = { word: w, input, ok, manual: !quiz.auto && !skipped, timedOut: !!timedOut, ss, hits };
     quiz.phase = 'feedback';
 
     $('#answer-area').hidden = true;
     $('#feedback').hidden = false;
-    $('#fb-user').textContent = input || '（無回答）';
-    if (w.t) $('#fb-correct').innerHTML = orgAnswer(w);
-    else $('#fb-correct').textContent = w.m;
+    if (kj) $('#fb-user').innerHTML = img ? `<img class="hw" src="${img}" alt="あなたの筆跡">` : '（未記入）';
+    else $('#fb-user').textContent = input || '（無回答）';
+    if (kj) $('#fb-correct').innerHTML = kjAnswer(w);
+    else if (w.t) $('#fb-correct').innerHTML = orgAnswer(w);
+    else $('#fb-correct').innerHTML = sensesHtml(quiz.cur);
     $('#answer').blur();
     renderVerdict();
+    $('#btn-next').hidden = kj;
+    $('#btn-toggle').hidden = kj;
+    $('#btn-self-ok').hidden = !kj;
+    $('#btn-self-ng').hidden = !kj;
   }
 
   function renderVerdict() {
+    if (MODE === 'kanji') {
+      $('#verdict').className = 'verdict';
+      $('#verdict').innerHTML = '<span>書けましたか？ 正解と見比べて自己採点してください</span>';
+      return;
+    }
     const { ok, manual } = quiz.cur;
     const v = $('#verdict');
     v.className = 'verdict ' + (ok ? 'ok' : 'ng');
@@ -1177,6 +1541,8 @@ et2o|`
   $('#btn-submit').addEventListener('click', () => submitAnswer(false));
   $('#btn-skip').addEventListener('click', () => submitAnswer(true));
   $('#btn-next').addEventListener('click', nextQuestion);
+  $('#btn-self-ok').addEventListener('click', () => { quiz.cur.ok = true; nextQuestion(); });
+  $('#btn-self-ng').addEventListener('click', () => { quiz.cur.ok = false; nextQuestion(); });
   $('#btn-toggle').addEventListener('click', () => {
     quiz.cur.ok = !quiz.cur.ok;
     quiz.cur.manual = false;
@@ -1193,7 +1559,7 @@ et2o|`
     if (e.target.tagName === 'BUTTON') return; // ボタン自身のクリックに任せる
     e.preventDefault();
     if (quiz.phase === 'answer') submitAnswer(false);
-    else if (quiz.phase === 'feedback') nextQuestion();
+    else if (quiz.phase === 'feedback' && MODE !== 'kanji') nextQuestion();
   });
 
   /* ---------- 結果画面 ---------- */
